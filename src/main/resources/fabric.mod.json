@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "modhub",
+  "version": "${version}",
+  "name": "ModHub",
+  "description": "In-game Modrinth and CurseForge mod browser, one-click dependency installer, and installed mods manager for Minecraft 1.16.5 Fabric.",
+  "authors": [
+    "ModHub"
+  ],
+  "license": "MIT",
+  "icon": "assets/modhub/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.modhub.ModHubClient"
+    ]
+  },
+  "mixins": [
+    "modhub.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.21",
+    "fabric": "*",
+    "minecraft": "1.16.5",
+    "java": ">=8"
+  }
+}
