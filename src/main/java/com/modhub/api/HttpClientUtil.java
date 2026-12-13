@@ -6,6 +6,7 @@ import com.modhub.ModHubClient;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -47,7 +48,7 @@ public final class HttpClientUtil {
     }
 
     public static JsonElement getJson(String urlString, Map<String, String> extraHeaders) throws IOException {
-        HttpURLConnection conn = openConnectionFollowingRedirects(urlString, extraHeaders);
+        HttpURLConnection conn = openConnectionFollowingRedirects(urlString, extraHeaders, "application/json");
         try {
             int status = conn.getResponseCode();
             if (status < 200 || status >= 300) {
@@ -59,6 +60,36 @@ public final class HttpClientUtil {
                  InputStreamReader isr = new InputStreamReader(is, StandardCharsets.UTF_8);
                  BufferedReader reader = new BufferedReader(isr)) {
                 return new JsonParser().parse(reader);
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    public static byte[] downloadBytes(String urlString, int maxBytes) throws IOException {
+        HttpURLConnection conn = openConnectionFollowingRedirects(urlString, null, "image/*,*/*;q=0.8");
+        try {
+            int status = conn.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("HTTP " + status + " fetching image " + urlString);
+            }
+            long contentLength = conn.getContentLengthLong();
+            if (contentLength > maxBytes) {
+                throw new IOException("Image exceeds size limit: " + contentLength);
+            }
+            try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int read;
+                int total = 0;
+                while ((read = in.read(buffer)) != -1) {
+                    total += read;
+                    if (total > maxBytes) {
+                        throw new IOException("Image stream exceeded size limit.");
+                    }
+                    out.write(buffer, 0, read);
+                }
+                return out.toByteArray();
             }
         } finally {
             conn.disconnect();
@@ -77,7 +108,7 @@ public final class HttpClientUtil {
         }
 
         Path tempFile = targetFile.resolveSibling(targetFile.getFileName().toString() + ".modhub.tmp");
-        HttpURLConnection conn = openConnectionFollowingRedirects(urlString, extraHeaders);
+        HttpURLConnection conn = openConnectionFollowingRedirects(urlString, extraHeaders, "*/*");
         try {
             int status = conn.getResponseCode();
             if (status < 200 || status >= 300) {
@@ -117,7 +148,8 @@ public final class HttpClientUtil {
 
     private static HttpURLConnection openConnectionFollowingRedirects(
             String urlString,
-            Map<String, String> extraHeaders
+            Map<String, String> extraHeaders,
+            String acceptHeader
     ) throws IOException {
         String currentUrl = urlString;
         for (int redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
@@ -128,7 +160,7 @@ public final class HttpClientUtil {
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setRequestProperty("User-Agent", USER_AGENT);
-            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("Accept", acceptHeader);
 
             if (extraHeaders != null) {
                 for (Map.Entry<String, String> entry : extraHeaders.entrySet()) {

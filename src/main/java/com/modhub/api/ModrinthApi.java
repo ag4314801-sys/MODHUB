@@ -102,6 +102,7 @@ public final class ModrinthApi {
             String author = getString(hit, "author", "Unknown");
             String description = getString(hit, "description", "");
             long downloads = getLong(hit, "downloads", 0L);
+            String iconUrl = getString(hit, "icon_url", "");
 
             List<String> categories = new ArrayList<String>();
             if (hit.has("categories") && hit.get("categories").isJsonArray()) {
@@ -112,7 +113,9 @@ public final class ModrinthApi {
                 }
             }
 
-            results.add(new ModEntry(id, slug, title, author, description, downloads, ModSource.MODRINTH, categories));
+            results.add(new ModEntry(
+                    id, slug, title, author, description, downloads, ModSource.MODRINTH, categories, iconUrl
+            ));
         }
 
         return results;

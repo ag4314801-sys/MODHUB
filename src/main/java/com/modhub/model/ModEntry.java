@@ -14,6 +14,7 @@ public class ModEntry {
     private final long downloads;
     private final ModSource source;
     private final List<String> categories;
+    private final String iconUrl;
 
     public ModEntry(
             String id,
@@ -23,7 +24,8 @@ public class ModEntry {
             String description,
             long downloads,
             ModSource source,
-            List<String> categories
+            List<String> categories,
+            String iconUrl
     ) {
         this.id = id == null ? "" : id;
         this.slug = slug == null ? "" : slug;
@@ -37,6 +39,7 @@ public class ModEntry {
         } else {
             this.categories = Collections.unmodifiableList(new ArrayList<String>(categories));
         }
+        this.iconUrl = iconUrl == null ? "" : iconUrl.trim();
     }
 
     public String getId() {
@@ -69,6 +72,10 @@ public class ModEntry {
 
     public List<String> getCategories() {
         return categories;
+    }
+
+    public String getIconUrl() {
+        return iconUrl;
     }
 
     public String getUniqueKey() {

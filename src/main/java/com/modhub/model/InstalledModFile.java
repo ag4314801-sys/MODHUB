@@ -15,6 +15,7 @@ public class InstalledModFile {
     private final boolean enabled;
     private final long sizeBytes;
     private final Set<String> providedIds;
+    private final String iconEntryPath;
 
     public InstalledModFile(
             Path path,
@@ -24,7 +25,8 @@ public class InstalledModFile {
             String version,
             boolean enabled,
             long sizeBytes,
-            Set<String> providedIds
+            Set<String> providedIds,
+            String iconEntryPath
     ) {
         this.path = path;
         this.fileName = fileName;
@@ -38,6 +40,7 @@ public class InstalledModFile {
         } else {
             this.providedIds = Collections.unmodifiableSet(new HashSet<String>(providedIds));
         }
+        this.iconEntryPath = iconEntryPath == null ? "" : iconEntryPath.trim();
     }
 
     public Path getPath() {
@@ -70,6 +73,17 @@ public class InstalledModFile {
 
     public Set<String> getProvidedIds() {
         return providedIds;
+    }
+
+    public String getIconEntryPath() {
+        return iconEntryPath;
+    }
+
+    public String getIconCacheKey() {
+        if (iconEntryPath.isEmpty()) {
+            return "";
+        }
+        return "jar:" + fileName.toLowerCase(Locale.ROOT) + "!" + iconEntryPath;
     }
 
     public String getFormattedSize() {

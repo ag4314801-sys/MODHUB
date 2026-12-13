@@ -91,6 +91,15 @@ public final class CurseForgeApi {
             String description = getString(mod, "summary", "");
             long downloads = getLong(mod, "downloadCount", 0L);
 
+            String iconUrl = "";
+            if (mod.has("logo") && mod.get("logo").isJsonObject()) {
+                JsonObject logo = mod.getAsJsonObject("logo");
+                iconUrl = getString(logo, "thumbnailUrl", "");
+                if (iconUrl.isEmpty()) {
+                    iconUrl = getString(logo, "url", "");
+                }
+            }
+
             String author = "Unknown";
             if (mod.has("authors") && mod.get("authors").isJsonArray()) {
                 JsonArray authors = mod.getAsJsonArray("authors");
@@ -119,7 +128,8 @@ public final class CurseForgeApi {
                     description,
                     downloads,
                     ModSource.CURSEFORGE,
-                    categories
+                    categories,
+                    iconUrl
             ));
         }
 
@@ -159,7 +169,6 @@ public final class CurseForgeApi {
         String downloadUrl = getString(selected, "downloadUrl", "");
 
         if (downloadUrl.isEmpty() && fileId > 0 && !fileName.isEmpty()) {
-            // Fallback for mods where downloadUrl is omitted in file metadata
             int part1 = fileId / 1000;
             int part2 = fileId % 1000;
             downloadUrl = "https://edge.forgecdn.net/files/" + part1 + "/" + part2 + "/"

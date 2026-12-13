@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -183,6 +184,7 @@ public class InstalledModsManager {
         String displayName = cleanFallbackName(fileName);
         String modId = "";
         String version = "";
+        String iconEntryPath = "";
         Set<String> provided = new HashSet<String>();
 
         try (ZipFile zip = new ZipFile(jarPath.toFile())) {
@@ -204,6 +206,9 @@ public class InstalledModsManager {
                         if (json.has("version") && json.get("version").isJsonPrimitive()) {
                             version = json.get("version").getAsString();
                         }
+                        if (json.has("icon") && !json.get("icon").isJsonNull()) {
+                            iconEntryPath = extractIconPath(json.get("icon"));
+                        }
                         if (json.has("provides") && json.get("provides").isJsonArray()) {
                             for (JsonElement p : json.getAsJsonArray("provides")) {
                                 if (p.isJsonPrimitive()) {
@@ -218,7 +223,52 @@ public class InstalledModsManager {
             // Non-Fabric JAR or unreadable zip; fall back to filename.
         }
 
-        return new InstalledModFile(jarPath, fileName, displayName, modId, version, enabled, size, provided);
+        return new InstalledModFile(jarPath, fileName, displayName, modId, version, enabled, size, provided, iconEntryPath);
+    }
+
+    private static String extractIconPath(JsonElement iconElement) {
+        if (iconElement.isJsonPrimitive()) {
+            return normalizeZipPath(iconElement.getAsString());
+        }
+        if (iconElement.isJsonObject()) {
+            JsonObject obj = iconElement.getAsJsonObject();
+            String bestPath = "";
+            int bestDelta = Integer.MAX_VALUE;
+            for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
+                if (!e.getValue().isJsonPrimitive()) {
+                    continue;
+                }
+                String candidate = normalizeZipPath(e.getValue().getAsString());
+                if (candidate.isEmpty()) {
+                    continue;
+                }
+                try {
+                    int size = Integer.parseInt(e.getKey().trim());
+                    int delta = Math.abs(size - 64);
+                    if (delta < bestDelta) {
+                        bestDelta = delta;
+                        bestPath = candidate;
+                    }
+                } catch (NumberFormatException ex) {
+                    if (bestPath.isEmpty()) {
+                        bestPath = candidate;
+                    }
+                }
+            }
+            return bestPath;
+        }
+        return "";
+    }
+
+    private static String normalizeZipPath(String rawPath) {
+        if (rawPath == null) {
+            return "";
+        }
+        String cleaned = rawPath.trim().replace('\\', '/');
+        while (cleaned.startsWith("/")) {
+            cleaned = cleaned.substring(1);
+        }
+        return cleaned;
     }
 
     private static String cleanFallbackName(String fileName) {
