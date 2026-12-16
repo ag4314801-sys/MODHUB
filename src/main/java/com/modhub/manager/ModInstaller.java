@@ -136,7 +136,7 @@ public class ModInstaller {
                 if (downloadedCount > 0) {
                     statusMessage = "Installed " + entry.getTitle()
                             + (downloadedCount > 1 ? " (+ " + (downloadedCount - 1) + " deps)" : "")
-                            + ". Close game to apply!";
+                            + ". Click " + ModHubClient.getApplyActionLabel() + "!";
                 } else {
                     statusMessage = entry.getTitle() + " is already installed in /mods.";
                 }

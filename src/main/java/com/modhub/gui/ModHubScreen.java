@@ -11,6 +11,7 @@ import com.modhub.model.InstalledModFile;
 import com.modhub.model.ModCategory;
 import com.modhub.model.ModEntry;
 import com.modhub.model.ModSource;
+import com.modhub.util.PlatformDetector;
 import net.minecraft.client.gui.DrawableHelper;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -405,9 +406,10 @@ public class ModHubScreen extends Screen {
         }
 
         // Bottom status footer inside shell
-        renderFooter(matrices);
+        renderFooter(matrices, mouseX, mouseY);
 
         super.render(matrices, mouseX, mouseY, delta);
+        renderApplyButtonTooltipIfHovered(matrices, mouseX, mouseY);
     }
 
     private void renderSidebar(MatrixStack matrices, int mouseX, int mouseY) {
@@ -464,26 +466,33 @@ public class ModHubScreen extends Screen {
                 mouseX, mouseY
         );
 
-        // Prominent bottom "Close & Apply (N)" button (pulsing crimson when changes pending)
+        // Prominent bottom platform-aware Apply button (pulsing when changes pending)
         int btnX1 = sbX1 + 10;
         int btnX2 = sbX2 - 10;
         int btnY2 = sbY2 - 10;
         int btnY1 = btnY2 - 28;
+        boolean hasPending = ModHubClient.hasPendingChanges();
         int pending = ModHubClient.getPendingChanges();
         boolean btnHover = mouseX >= btnX1 && mouseX <= btnX2 && mouseY >= btnY1 && mouseY <= btnY2;
 
-        if (pending > 0) {
+        if (hasPending) {
+            boolean mobileMode = ModHubClient.shouldUseCloseToApply();
             double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 240.0);
             int glowAlpha = (int) (75 + wave * 110);
-            int glowColor = (glowAlpha << 24) | (COLOR_CRIMSON & 0x00FFFFFF);
-            int fillColor = blendColors(0xFFB91C1C, 0xFFEF4444, (float) (btnHover ? 0.85 : wave * 0.65));
+            int baseAccent = mobileMode ? COLOR_CRIMSON : COLOR_CYAN;
+            int glowColor = (glowAlpha << 24) | (baseAccent & 0x00FFFFFF);
+            int fillColor = mobileMode
+                    ? blendColors(0xFFB91C1C, 0xFFEF4444, (float) (btnHover ? 0.85 : wave * 0.65))
+                    : blendColors(0xFF0284C7, COLOR_EMERALD, (float) (btnHover ? 0.85 : wave * 0.65));
+            int borderColor = mobileMode ? 0xFFFCA5A5 : 0xFF67E8F9;
 
             DrawableHelper.fill(matrices, btnX1 - 2, btnY1 - 2, btnX2 + 2, btnY2 + 2, glowColor);
-            drawRoundedPanel(matrices, btnX1, btnY1, btnX2, btnY2, fillColor, 0xFFFCA5A5);
+            drawRoundedPanel(matrices, btnX1, btnY1, btnX2, btnY2, fillColor, borderColor);
 
-            String label = "\u00A7lClose & Apply (" + pending + ")";
-            int lw = this.textRenderer.getWidth(label);
-            this.textRenderer.drawWithShadow(matrices, label, btnX1 + (btnX2 - btnX1 - lw) / 2.0f, btnY1 + 10, COLOR_TEXT_PRIMARY);
+            String label = "\u00A7l" + ModHubClient.getApplyActionLabel() + " (" + pending + ")";
+            String fitted = this.textRenderer.trimToWidth(label, Math.max(40, btnX2 - btnX1 - 8));
+            int lw = this.textRenderer.getWidth(fitted);
+            this.textRenderer.drawWithShadow(matrices, fitted, btnX1 + (btnX2 - btnX1 - lw) / 2.0f, btnY1 + 10, COLOR_TEXT_PRIMARY);
         } else {
             int fillColor = btnHover ? 0xFF263248 : 0xFF1A2333;
             drawRoundedPanel(matrices, btnX1, btnY1, btnX2, btnY2, fillColor, btnHover ? COLOR_BORDER_HOVER : COLOR_BORDER);
@@ -848,13 +857,53 @@ public class ModHubScreen extends Screen {
                 this.textRenderer.trimToWidth("Config File: " + ModHubConfig.getConfigPath().toAbsolutePath(), maxW),
                 innerX, infoY + 14, COLOR_TEXT_SECONDARY
         );
+        this.textRenderer.drawWithShadow(
+                matrices,
+                "Environment: " + PlatformDetector.getPlatformLabel() + " (" + ModHubClient.getApplyActionLabel() + ")",
+                innerX, infoY + 28, COLOR_TEXT_SECONDARY
+        );
 
         if (!settingsFeedback.isEmpty()) {
-            this.textRenderer.drawWithShadow(matrices, settingsFeedback, innerX, infoY + 36, COLOR_EMERALD);
+            this.textRenderer.drawWithShadow(matrices, settingsFeedback, innerX, infoY + 46, COLOR_EMERALD);
         }
     }
 
-    private void renderFooter(MatrixStack matrices) {
+    private int[] getFooterActionButtonBounds() {
+        int footerX2 = shellX2 - 1;
+        int footerY1 = shellY2 - FOOTER_HEIGHT;
+        int footerY2 = shellY2 - 1;
+        String label = ModHubClient.getApplyActionLabel();
+        int btnW = Math.max(108, this.textRenderer.getWidth("\u00A7l" + label) + 20);
+        int btnX2 = footerX2 - 8;
+        int btnX1 = btnX2 - btnW;
+        int btnY1 = footerY1 + 4;
+        int btnY2 = footerY2 - 4;
+        return new int[]{btnX1, btnY1, btnX2, btnY2};
+    }
+
+    private boolean isMouseOverFooterActionButton(double mouseX, double mouseY) {
+        if (!ModHubClient.hasPendingChanges()) {
+            return false;
+        }
+        int[] b = getFooterActionButtonBounds();
+        return mouseX >= b[0] && mouseX <= b[2] && mouseY >= b[1] && mouseY <= b[3];
+    }
+
+    private boolean isMouseOverSidebarApplyButton(double mouseX, double mouseY) {
+        if (!ModHubClient.hasPendingChanges()) {
+            return false;
+        }
+        int sbX1 = shellX1 + 1;
+        int sbX2 = shellX1 + SIDEBAR_WIDTH;
+        int sbY2 = shellY2 - 1;
+        int btnX1 = sbX1 + 10;
+        int btnX2 = sbX2 - 10;
+        int btnY2 = sbY2 - 10;
+        int btnY1 = btnY2 - 28;
+        return mouseX >= btnX1 && mouseX <= btnX2 && mouseY >= btnY1 && mouseY <= btnY2;
+    }
+
+    private void renderFooter(MatrixStack matrices, int mouseX, int mouseY) {
         int footerX1 = shellX1 + SIDEBAR_WIDTH + 1;
         int footerY1 = shellY2 - FOOTER_HEIGHT;
         int footerX2 = shellX2 - 1;
@@ -863,16 +912,48 @@ public class ModHubScreen extends Screen {
         DrawableHelper.fill(matrices, footerX1, footerY1, footerX2, footerY2, 0xEE0B101D);
         DrawableHelper.fill(matrices, footerX1, footerY1, footerX2, footerY1 + 1, COLOR_BORDER);
 
+        boolean hasPending = ModHubClient.hasPendingChanges();
+        int rightEdge = footerX2 - 10;
+
+        if (hasPending) {
+            int[] b = getFooterActionButtonBounds();
+            rightEdge = b[0] - 10;
+            boolean hovered = mouseX >= b[0] && mouseX <= b[2] && mouseY >= b[1] && mouseY <= b[3];
+            boolean mobileMode = ModHubClient.shouldUseCloseToApply();
+            double wave = 0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 240.0);
+            int glowAlpha = (int) (70 + wave * 105);
+            int accent = mobileMode ? COLOR_CRIMSON : COLOR_CYAN;
+            int glowColor = (glowAlpha << 24) | (accent & 0x00FFFFFF);
+            int fillColor = mobileMode
+                    ? blendColors(0xFFB91C1C, 0xFFEF4444, (float) (hovered ? 0.9 : wave * 0.6))
+                    : blendColors(0xFF0284C7, COLOR_EMERALD, (float) (hovered ? 0.9 : wave * 0.6));
+            int borderColor = mobileMode ? 0xFFFCA5A5 : 0xFF67E8F9;
+
+            DrawableHelper.fill(matrices, b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1, glowColor);
+            drawRoundedPanel(matrices, b[0], b[1], b[2], b[3], fillColor, borderColor);
+
+            String label = "\u00A7l" + ModHubClient.getApplyActionLabel();
+            int lw = this.textRenderer.getWidth(label);
+            this.textRenderer.drawWithShadow(
+                    matrices,
+                    label,
+                    b[0] + (b[2] - b[0] - lw) / 2.0f,
+                    b[1] + (b[3] - b[1] - 8) / 2.0f,
+                    COLOR_TEXT_PRIMARY
+            );
+        }
+
         ModInstaller installer = ModHubClient.getModInstaller();
         String status = installer.getStatusMessage();
+        int statusMaxW = Math.max(60, rightEdge - (footerX1 + 10));
         this.textRenderer.drawWithShadow(
                 matrices,
-                this.textRenderer.trimToWidth(status, Math.max(60, footerX2 - footerX1 - 20)),
+                this.textRenderer.trimToWidth(status, statusMaxW),
                 footerX1 + 10, footerY1 + 5, COLOR_TEXT_PRIMARY
         );
 
         int barX1 = footerX1 + 10;
-        int barX2 = footerX2 - 10;
+        int barX2 = Math.max(barX1 + 20, rightEdge);
         int barY1 = footerY1 + 18;
         int barY2 = footerY1 + 23;
         DrawableHelper.fill(matrices, barX1, barY1, barX2, barY2, 0xFF1E293B);
@@ -882,6 +963,24 @@ public class ModHubScreen extends Screen {
             int fillX2 = barX1 + Math.round((barX2 - barX1) * pct);
             drawHorizontalGradient(matrices, barX1, barY1, fillX2, barY2, COLOR_CYAN, COLOR_EMERALD);
         }
+    }
+
+    private void renderApplyButtonTooltipIfHovered(MatrixStack matrices, int mouseX, int mouseY) {
+        if (!isMouseOverFooterActionButton(mouseX, mouseY) && !isMouseOverSidebarApplyButton(mouseX, mouseY)) {
+            return;
+        }
+        String hint = ModHubClient.getApplyActionTooltip();
+        int padX = 8;
+        int padY = 5;
+        int maxTipW = Math.min(340, this.width - 24);
+        String trimmed = this.textRenderer.trimToWidth(hint, maxTipW - padX * 2);
+        int tipW = this.textRenderer.getWidth(trimmed) + padX * 2;
+        int tipH = 10 + padY * 2;
+        int tipX = Math.max(10, Math.min(this.width - tipW - 10, mouseX - tipW / 2));
+        int tipY = Math.max(10, mouseY - tipH - 10);
+
+        drawRoundedPanel(matrices, tipX, tipY, tipX + tipW, tipY + tipH, 0xF50B1120, COLOR_BORDER_HOVER);
+        this.textRenderer.drawWithShadow(matrices, trimmed, tipX + padX, tipY + padY + 1, COLOR_TEXT_HINT);
     }
 
     private void renderIconOrMonogram(MatrixStack matrices, Identifier iconId, String title, int x, int y, int size) {
@@ -986,6 +1085,10 @@ public class ModHubScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
+            if (isMouseOverFooterActionButton(mouseX, mouseY)) {
+                ModHubClient.applyPendingChanges();
+                return true;
+            }
             if (handleSidebarClick(mouseX, mouseY)) {
                 return true;
             }
@@ -1036,8 +1139,8 @@ public class ModHubScreen extends Screen {
         int btnY2 = sbY2 - 10;
         int btnY1 = btnY2 - 28;
         if (mouseX >= btnX1 && mouseX <= btnX2 && mouseY >= btnY1 && mouseY <= btnY2) {
-            if (ModHubClient.getPendingChanges() > 0) {
-                ModHubClient.scheduleCleanExit();
+            if (ModHubClient.hasPendingChanges()) {
+                ModHubClient.applyPendingChanges();
             } else {
                 this.onClose();
             }
@@ -1136,7 +1239,7 @@ public class ModHubScreen extends Screen {
                     ModHubClient.getModInstaller().setStatusMessage(error);
                 } else {
                     ModHubClient.getModInstaller().setStatusMessage(
-                            (mod.isEnabled() ? "Disabled " : "Enabled ") + mod.getDisplayName() + ". Click Close & Apply."
+                            (mod.isEnabled() ? "Disabled " : "Enabled ") + mod.getDisplayName() + ". Click " + ModHubClient.getApplyActionLabel() + "."
                     );
                 }
                 return true;
@@ -1149,7 +1252,7 @@ public class ModHubScreen extends Screen {
                     ModHubClient.getModInstaller().setStatusMessage(error);
                 } else {
                     ModHubClient.getModInstaller().setStatusMessage(
-                            "Deleted " + mod.getFileName() + ". Click Close & Apply."
+                            "Deleted " + mod.getFileName() + ". Click " + ModHubClient.getApplyActionLabel() + "."
                     );
                 }
                 return true;
