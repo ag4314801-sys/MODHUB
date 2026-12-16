@@ -21,6 +21,16 @@ public final class CurseForgeApi {
     private static final int FABRIC_LOADER_TYPE = 4;
     private static final int RELATION_REQUIRED_DEPENDENCY = 3;
 
+    public static final class SearchResultPage {
+        public final List<ModEntry> mods;
+        public final int totalCount;
+
+        public SearchResultPage(List<ModEntry> mods, int totalCount) {
+            this.mods = Collections.unmodifiableList(mods);
+            this.totalCount = Math.max(mods.size(), totalCount);
+        }
+    }
+
     public static final class FileDownload {
         public final int modId;
         public final int fileId;
@@ -40,14 +50,14 @@ public final class CurseForgeApi {
     private CurseForgeApi() {
     }
 
-    public static List<ModEntry> searchMods(
+    public static SearchResultPage searchMods(
             String query,
             ModCategory category,
             int limit,
             String apiKey
     ) throws IOException {
         if (apiKey == null || apiKey.trim().isEmpty()) {
-            return Collections.emptyList();
+            return new SearchResultPage(Collections.<ModEntry>emptyList(), 0);
         }
 
         StringBuilder url = new StringBuilder();
@@ -68,10 +78,15 @@ public final class CurseForgeApi {
 
         JsonElement root = HttpClientUtil.getJson(url.toString(), authHeaders(apiKey));
         if (root == null || !root.isJsonObject()) {
-            return Collections.emptyList();
+            return new SearchResultPage(Collections.<ModEntry>emptyList(), 0);
         }
 
         JsonObject obj = root.getAsJsonObject();
+        int totalCount = 0;
+        if (obj.has("pagination") && obj.get("pagination").isJsonObject()) {
+            totalCount = getInt(obj.getAsJsonObject("pagination"), "totalCount", 0);
+        }
+
         JsonArray data = obj.has("data") && obj.get("data").isJsonArray()
                 ? obj.getAsJsonArray("data")
                 : new JsonArray();
@@ -133,7 +148,7 @@ public final class CurseForgeApi {
             ));
         }
 
-        return results;
+        return new SearchResultPage(results, totalCount);
     }
 
     public static FileDownload getLatestFileFor1165(int modId, String apiKey) throws IOException {
